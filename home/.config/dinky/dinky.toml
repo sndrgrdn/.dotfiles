@@ -19,11 +19,11 @@ padding = 30
 orientation = 'auto'
 
 [gaps]
-inner = 10
-outer = { top = 10, bottom = 10, left = 10, right = 10 }
+inner = 8
+outer = { top = 8, bottom = 8, left = 8, right = 8 }
 
 [display.'Studio Display XDR'.gaps]
-outer = { top = 42, bottom = 10, left = 10, right = 10 }
+outer = { top = 40, bottom = 8, left = 8, right = 8 }
 
 [borders]
 enabled = true

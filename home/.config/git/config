@@ -10,7 +10,7 @@
 [pull]
 	rebase = true
 [init]
-	defaultBranch = master
+	defaultBranch = main
 [user]
 	email = git@sander.garden
 	name = Sander Tuin

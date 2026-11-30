@@ -16,6 +16,7 @@
       "sndrgrdn.agents",
       "sndrgrdn.bluetooth",
       "sndrgrdn.network",
+      "sndrgrdn.equalizer",
       "sndrgrdn.audio",
       "sndrgrdn.monitor",
       "sndrgrdn.power"

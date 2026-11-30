@@ -1,5 +1,26 @@
 {
+  "$schema": "https://raw.githubusercontent.com/sndrgrdn/gary/main/schemas/theme.schema.json",
   "fonts": {
+    "body": {
+      "family": "JetBrainsMono Nerd Font",
+      "size": 13,
+      "weight": "regular"
+    },
+    "strong": {
+      "family": "JetBrainsMono Nerd Font",
+      "size": 13,
+      "weight": "semibold"
+    },
+    "title": {
+      "family": "JetBrainsMono Nerd Font",
+      "size": 15,
+      "weight": "semibold"
+    },
+    "mono": {
+      "family": "JetBrainsMono Nerd Font",
+      "size": 12,
+      "weight": "regular"
+    },
     "app-icon": {
       "family": "sketchybar-app-font",
       "size": 14
@@ -17,6 +38,11 @@
       "family": "JetBrainsMono Nerd Font",
       "size": 16,
       "weight": "bold"
+    },
+    "icon": {
+      "family": "JetBrainsMono Nerd Font",
+      "size": 13,
+      "weight": "regular"
     }
   },
   "bar": {
@@ -27,6 +53,14 @@
         "weight": "regular"
       }
     },
-    "gap": 0
+    "gap": 0,
+    "edge": 20
+  },
+  "spacing": {
+    "edge": 4
+  },
+  "radius": {
+    "control": 8,
+    "surface": 16
   }
 }
