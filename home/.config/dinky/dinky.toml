@@ -66,6 +66,8 @@ app-id = 'com.apple.QuickTimePlayerX'
 run = 'layout floating'
 
 [mode.main]
+# ctrl-alt-cmd = Hyper
+
 ctrl-alt-cmd-1 = 'workspace 1'
 ctrl-alt-cmd-2 = 'workspace 2'
 ctrl-alt-cmd-3 = 'workspace 3'
