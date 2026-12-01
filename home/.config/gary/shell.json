@@ -1,16 +1,18 @@
 {
   "bar": {
+    "background": "glassy",
+    "centerBegin": [
+      "sndrgrdn.now-playing"
+    ],
     "center": [
       "sndrgrdn.indicators",
       "sndrgrdn.clock",
       "sndrgrdn.weather"
     ],
+    "centerEnd": [],
     "left": [
       "sndrgrdn.menu",
       "sndrgrdn.dinky"
-    ],
-    "notchLeft": [
-      "sndrgrdn.now-playing"
     ],
     "right": [
       "sndrgrdn.agents",
