@@ -1,18 +1,44 @@
 [settings]
 idiomatic_version_file_enable_tools = ["ruby"]
 
+[settings.skills]
+auto_sync = true
+prune = true
+
+[bootstrap.services.mise-history]
+builtin = "history-watch"
+
 [tool_alias]
+blood = "github:anomalyco/blood"
+bloodshot = "github:anomalyco/bloodshot"
 opencode = "github:anomalyco/opencode"
 
 [tools]
+1password-cli = "latest"
+bat = "latest"
+blood = "latest"
+bloodshot = "latest"
 bun = "latest"
-ruby = "latest"
-pnpm = "latest"
-nodejs = "lts"
-uv = "latest"
-python = "3.14"
-rust = { version = "latest", mr_boxington = true }
-usage = "latest"
-opencode = "latest"
-mr-boxington = "latest"
+delta = "latest"
+eza = "latest"
+fd = "latest"
+fnox = "latest"
+fzf = "latest"
+gh = "latest"
+git-lfs = "latest"
+jq = "latest"
 just = "latest"
+mr-boxington = "latest"
+node = "lts"
+opencode = "latest"
+oxipng = "latest"
+pi = "latest"
+pnpm = "latest"
+resvg = "latest"
+ripgrep = "latest"
+ruby = "latest"
+rust = { version = "latest", mr_boxington = true }
+starship = "latest"
+usage = "latest"
+yt-dlp = "latest"
+zoxide = "latest"

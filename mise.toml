@@ -1,0 +1,280 @@
+[bootstrap.user]
+login_shell = "/bin/zsh"
+
+[bootstrap.brew]
+adopt = true
+
+[bootstrap.packages]
+"brew:btop" = "latest"
+"brew:ffmpeg" = "latest"
+"brew:ghostscript" = "latest"
+"brew:gifsicle" = "latest"
+"brew:git" = "latest"
+"brew:gnupg" = "latest"
+"brew:imagemagick" = "latest"
+"brew:libpq" = "latest"
+"brew:libyaml" = "latest"
+"brew:poppler" = "latest"
+"brew:vips" = "latest"
+"brew:zsh-autosuggestions" = "latest"
+"brew:zsh-syntax-highlighting" = "latest"
+
+"brew-cask:1password" = "latest"
+"brew-cask:anomalyco/tap/hex" = "latest"
+"brew-cask:anomalyco/tap/spaceman" = "latest"
+"brew-cask:anomalyco/tap/switchblade" = "latest"
+"brew-cask:cleanshot" = "latest"
+"brew-cask:cuadriver" = "latest"
+"brew-cask:font-inter" = "latest"
+"brew-cask:font-jetbrains-mono-nerd-font" = "latest"
+"brew-cask:github" = "latest"
+"brew-cask:grok-build-app" = "latest"
+"brew-cask:helium-browser" = "latest"
+"brew-cask:orbstack" = "latest"
+"brew-cask:rex-app" = "latest"
+"brew-cask:tailscale-app" = "latest"
+
+[dotfile_groups.home]
+root = "home"
+target = "~"
+mode = "symlink-each"
+exclude = [".DS_Store"]
+
+[bootstrap.settings.macos.defaults."com.apple.dock"]
+autohide = true
+autohide-delay = 0.0
+autohide-time-modifier = 0.5
+expose-animation-duration = 0.1
+launchanim = false
+mineffect = "scale"
+minimize-to-application = true
+mru-spaces = false
+persistent-others = []
+show-recents = false
+
+[bootstrap.settings.macos.defaults.NSGlobalDomain]
+AppleICUForce24HourTime = true
+AppleInterfaceStyle = "Dark"
+AppleKeyboardUIMode = 3
+ApplePressAndHoldEnabled = false
+AppleShowAllExtensions = true
+InitialKeyRepeat = 15
+KeyRepeat = 2
+NSAutomaticDashSubstitutionEnabled = false
+NSAutomaticPeriodSubstitutionEnabled = false
+NSAutomaticQuoteSubstitutionEnabled = false
+NSNavPanelExpandedStateForSaveMode = true
+NSNavPanelExpandedStateForSaveMode2 = true
+_HIHideMenuBar = false
+"com.apple.mouse.tapBehavior" = 1
+"com.apple.trackpad.scaling" = 2.0
+
+[bootstrap.settings.macos.defaults."com.apple.AppleMultitouchTrackpad"]
+Clicking = true
+
+[bootstrap.settings.macos.defaults."com.apple.driver.AppleBluetoothMultitouch.trackpad"]
+Clicking = true
+
+[bootstrap.settings.macos.defaults."com.apple.finder"]
+AppleShowAllFiles = true
+FXPreferredViewStyle = "clmv"
+QuitMenuItem = true
+ShowPathbar = true
+
+[bootstrap.settings.macos.defaults."com.apple.screensaver"]
+askForPassword = 1
+askForPasswordDelay = 0
+
+[bootstrap.settings.macos.defaults."com.apple.Spotlight"]
+EnabledPreferenceRules = []
+MenuItemHidden = true
+
+[bootstrap.settings.macos.defaults."com.apple.WindowManager"]
+EnableTiledWindowMargins = false
+EnableTilingByEdgeDrag = false
+EnableTilingOptionAccelerator = false
+EnableTopTilingByEdgeDrag = false
+HideDesktop = true
+StandardHideWidgets = false
+
+[bootstrap.settings.macos.defaults."com.apple.controlcenter"]
+AutoHideMenuBarOption = 2
+
+[bootstrap.settings.macos.defaults."com.apple.menuextra.clock"]
+Show24Hour = true
+ShowAMPM = false
+ShowDate = 0
+ShowDayOfWeek = true
+
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.controlcenter"
+key = "Spotlight"
+value = 8
+host = "current"
+
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "com.apple.mouse.tapBehavior"
+value = 1
+host = "current"
+
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "AppleFontSmoothing"
+value = 0
+host = "current"
+
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.screensaver"
+key = "idleTime"
+value = 1800
+host = "current"
+
+[bootstrap.hooks]
+post-dotfiles = '''
+mise trust "$HOME/.config/mise/config.toml" >/dev/null 2>&1 || true
+mise trust "$HOME/Developer/.mise.toml" >/dev/null 2>&1 || true
+mise install >/dev/null 2>&1 || true
+'''
+post-defaults = '''
+set -euo pipefail
+set --
+for app in \
+  "/Applications/Helium.app" \
+  "/Applications/Rex.app" \
+  "/Applications/Grok Build.app" \
+  "/System/Applications/System Settings.app"
+do
+  if [[ -d "$app" ]]; then
+    set -- "$@" "<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>${app}</string><key>_CFURLStringType</key><integer>0</integer></dict></dict></dict>"
+  fi
+done
+if [[ $# -gt 0 ]]; then
+  defaults write com.apple.dock persistent-apps -array "$@"
+else
+  defaults write com.apple.dock persistent-apps -array
+fi
+chflags nohidden "$HOME/Library"
+hotkeys_plist="$HOME/Library/Preferences/com.apple.symbolichotkeys.plist"
+for id in 64 65; do
+  /usr/libexec/PlistBuddy -c "Set :AppleSymbolicHotKeys:${id}:enabled false" "$hotkeys_plist" 2>/dev/null || \
+    /usr/libexec/PlistBuddy -c "Add :AppleSymbolicHotKeys:${id}:enabled bool false" "$hotkeys_plist" 2>/dev/null || true
+done
+/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u 2>/dev/null || true
+sudo -n mdutil -a -i off 2>/dev/null || true
+sudo -n pmset -a displaysleep 30 2>/dev/null || true
+killall Dock Finder WindowManager ControlCenter 2>/dev/null || true
+'''
+post-tools = '''
+set -euo pipefail
+mkdir -p "$HOME/.agents/skills"
+blood_skill="$HOME/.local/share/mise/installs/blood/latest/share/skill"
+if [[ -d "$blood_skill" ]]; then
+  if [[ -d "$HOME/.agents/skills/blood" && ! -L "$HOME/.agents/skills/blood" ]]; then
+    trash "$HOME/.agents/skills/blood"
+  fi
+  ln -sfn "$blood_skill" "$HOME/.agents/skills/blood"
+fi
+mise skills sync -g --prune >/dev/null 2>&1 || true
+if command -v cua-driver >/dev/null 2>&1 && [[ ! -e "$HOME/.agents/skills/cua-driver" ]]; then
+  cua-driver skills install >/dev/null 2>&1 || true
+fi
+if [[ ! -x "$HOME/.local/bin/browse" ]]; then
+  curl -fsSL https://opencode.ai/browse/install | bash -s -- --no-setup || true
+fi
+'''
+
+[tasks.apply]
+description = "Apply dotfiles, packages, macOS defaults, services, and tools"
+quiet = true
+raw = true
+run = "mise bootstrap --raw --yes"
+
+[tasks.status]
+description = "Show drift across packages, dotfiles, defaults, services, and tools"
+quiet = true
+run = """
+mise bootstrap status
+echo
+mise dot status
+"""
+
+[tasks.plan]
+description = "Preview what apply would change"
+quiet = true
+run = "mise bootstrap plan"
+
+[tasks.update]
+description = "Pull dotfiles, upgrade mise tools and Brew formulae, and re-apply symlinks"
+quiet = true
+run = """
+git pull --ff-only
+MISE_MINIMUM_RELEASE_AGE=0 mise up
+mise bootstrap packages upgrade --manager brew
+mise dot apply --yes
+"""
+
+[tasks.defaults]
+description = "Apply macOS defaults and restart Dock, Finder, WindowManager, and ControlCenter"
+quiet = true
+run = "mise bootstrap --only macos-defaults --yes"
+
+[tasks.prune]
+description = "Preview or remove unused mise tools, Brew formulae, and casks"
+quiet = true
+usage = 'flag "--apply" help="Remove unused tools and packages instead of previewing"'
+run = '''
+if [[ "${usage_apply:-false}" == "true" ]]; then
+  mise prune --yes
+  mise bootstrap packages prune --manager brew --yes
+  mise bootstrap packages prune --manager brew-cask --yes
+else
+  mise prune --dry-run
+  mise bootstrap packages prune --manager brew --dry-run
+  mise bootstrap packages prune --manager brew-cask --dry-run
+fi
+'''
+
+[tasks.gc]
+description = "Trim rebuildable build and download caches (mbx, mise, blood)"
+quiet = true
+usage = 'flag "--mbx-max <size>" default="10GiB" help="Maximum mr-boxington cache size"'
+run = '''
+set -euo pipefail
+command -v mbx >/dev/null 2>&1 && mbx gc --max-size "${usage_mbx_max}"
+mise cache clear
+[[ -d "$HOME/.cache/blood" ]] && rm -rf "$HOME/.cache/blood"
+'''
+
+[tasks.edit]
+description = "Open ~/.dotfiles in $VISUAL or $EDITOR"
+quiet = true
+run = '''
+editor="${VISUAL:-${EDITOR:-}}"
+if [[ -z "$editor" ]]; then
+  echo "Set VISUAL or EDITOR first." >&2
+  exit 1
+fi
+IFS=' ' read -r -a editor_cmd <<< "$editor"
+exec "${editor_cmd[@]}" "$PWD"
+'''
+
+[tasks.ssh-key]
+description = "Generate an ed25519 SSH key by email domain and copy the public key"
+quiet = true
+usage = 'arg "<email>" help="Email address for the SSH key"'
+run = '''
+set -euo pipefail
+email="${usage_email}"
+domain="${email##*@}"
+domain="${domain%%.*}"
+domain="$(printf '%s' "$domain" | tr '[:upper:]' '[:lower:]' | tr -cd '[:alnum:]_-')"
+[[ -n "$domain" ]] || domain="key"
+key_path="$HOME/.ssh/id_ed25519_${domain}"
+mkdir -p "$HOME/.ssh"
+chmod 700 "$HOME/.ssh"
+ssh-keygen -t ed25519 -C "$email" -f "$key_path" -N ""
+ssh-add "$key_path" >/dev/null 2>&1 || true
+pbcopy < "${key_path}.pub"
+printf 'Created %s and copied public key to clipboard.\n' "$key_path"
+'''
