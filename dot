@@ -11,6 +11,7 @@ readonly VERSION="0.1.0"
 readonly DOTFILES_DIR="${HOME}/.dotfiles"
 readonly HOME_DIR="${DOTFILES_DIR}/home"
 readonly BREWFILE="${DOTFILES_DIR}/Brewfile"
+readonly DEFAULTS_CONF="${DOTFILES_DIR}/defaults.conf"
 
 ASSUME_YES=false
 
@@ -56,12 +57,10 @@ success() {
 }
 
 show_log_excerpt() {
-  local log_file="$1" line_count=0
+  local line
   while IFS= read -r line; do
-    line_count=$((line_count + 1))
-    (( line_count > 20 )) && break
     detail "$line"
-  done < "$log_file"
+  done < <(head -n 20 "$1")
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -139,7 +138,15 @@ brewfile_entries() {
 }
 
 package_is_declared() {
-  grep -qF "\"$1\"" "$BREWFILE"
+  local target="$1" kind package
+  while IFS=$'\t' read -r kind package; do
+    [[ "$package" == "$target" ]] && return 0
+  done < <(brewfile_entries)
+  return 1
+}
+
+is_installed_cask() {
+  brew list --cask 2>/dev/null | grep -qx "$1"
 }
 
 detect_package_type() {
@@ -161,12 +168,13 @@ append_brewfile_entry() {
 
   printf '%s "%s"\n' "$package_type" "$package_name" >> "$BREWFILE"
 
-  # Preserve non-brew/cask lines, then sorted brew and cask sections
   grep -v '^brew \|^cask ' "$BREWFILE" | grep -v '^$' > "$temp_file" || true
   [[ -s "$temp_file" ]] && printf '\n' >> "$temp_file"
-  grep '^brew ' "$BREWFILE" | sort -f >> "$temp_file"
+  if grep -q '^brew ' "$BREWFILE"; then
+    grep '^brew ' "$BREWFILE" | sort -f >> "$temp_file"
+  fi
   if grep -q '^cask ' "$BREWFILE"; then
-    printf '\n' >> "$temp_file"
+    [[ -s "$temp_file" ]] && printf '\n' >> "$temp_file"
     grep '^cask ' "$BREWFILE" | sort -f >> "$temp_file"
   fi
 
@@ -175,10 +183,22 @@ append_brewfile_entry() {
 }
 
 remove_brewfile_entry() {
-  local temp_file
+  local package_name="$1" temp_file
   temp_file=$(mktemp)
-  grep -vF "\"$1\"" "$BREWFILE" > "$temp_file" || true
+  trap 'rm -f "${temp_file:-}"' RETURN
+
+  awk -v pkg="$package_name" '
+    $0 ~ /^(brew|cask)[[:space:]]+"/ {
+      line = $0
+      sub(/^(brew|cask)[[:space:]]+"/, "", line)
+      sub(/".*/, "", line)
+      if (line == pkg) next
+    }
+    { print }
+  ' "$BREWFILE" > "$temp_file"
+
   mv "$temp_file" "$BREWFILE"
+  trap - RETURN
 }
 
 write_failed_packages_report() {
@@ -197,9 +217,9 @@ install_brewfile_packages_individually() {
     step "Installing $kind package: $package"
 
     if [[ "$kind" == "cask" ]]; then
-      brew install --cask "$package" && ((++installed_count)) || { warn "Failed to install cask: $package"; failed_packages+=("cask:$package"); }
+      brew install --cask "$package" && installed_count=$((installed_count + 1)) || { warn "Failed to install cask: $package"; failed_packages+=("cask:$package"); }
     else
-      brew install "$package" && ((++installed_count)) || { warn "Failed to install brew package: $package"; failed_packages+=("brew:$package"); }
+      brew install "$package" && installed_count=$((installed_count + 1)) || { warn "Failed to install brew package: $package"; failed_packages+=("brew:$package"); }
     fi
   done < <(brewfile_entries)
 
@@ -403,18 +423,6 @@ EOF
   fi
 }
 
-ensure_opencode() {
-  command_exists opencode && { info "OpenCode already installed"; return 0; }
-
-  if ! confirm "Install OpenCode now?"; then
-    warn "Skipped OpenCode install"
-    return 0
-  fi
-
-  step "Installing OpenCode"
-  /bin/bash -c "$(curl -fsSL https://opencode.ai/install)" && success "OpenCode installed" || warn "Failed to install OpenCode"
-}
-
 setup_fish_shell() {
   command_exists fish || { warn "Fish is not installed; skipping default shell setup"; return 0; }
 
@@ -477,17 +485,23 @@ check_managed_path() {
 
 run_stow() {
   local stow_args=(-R -d "$DOTFILES_DIR" -t "$HOME")
-  if [[ "${1:-}" == "--dry-run" ]]; then
-    stow_args=(-n -v "${stow_args[@]}")
-    header "Dry Run Stow"
-    detail "Previewing symlink changes"
-    stow "${stow_args[@]}" home
-  else
-    header "Stow"
-    detail "Applying managed files from $HOME_DIR"
-    run_logged "stow" stow "${stow_args[@]}" home
-    run_mise_install
-  fi
+  case "${1:-}" in
+    "")
+      header "Stow"
+      detail "Applying managed files from $HOME_DIR"
+      run_logged "stow" stow "${stow_args[@]}" home
+      run_mise_install
+      ;;
+    --dry-run)
+      header "Dry Run Stow"
+      detail "Previewing symlink changes"
+      stow -n -v "${stow_args[@]}" home
+      ;;
+    *)
+      error "Unknown stow option: $1"
+      return 1
+      ;;
+  esac
   success "Dotfiles applied"
 }
 
@@ -499,89 +513,191 @@ dock_item() {
   printf '<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>%s</string><key>_CFURLStringType</key><integer>0</integer></dict></dict></dict>' "$1"
 }
 
+trim_whitespace() {
+  local value="$1"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  printf '%s' "$value"
+}
+
+unquote_value() {
+  local value="$1"
+  if [[ ${#value} -ge 2 && "${value:0:1}" == '"' && "${value:${#value}-1:1}" == '"' ]]; then
+    value="${value:1:${#value}-2}"
+  fi
+  printf '%s' "$value"
+}
+
+expand_home_path() {
+  local path="$1"
+  case "$path" in
+    "~") printf '%s' "$HOME" ;;
+    "~/"*) printf '%s/%s' "$HOME" "${path#"~/"}" ;;
+    *) printf '%s' "$path" ;;
+  esac
+}
+
+array_contains() {
+  local needle="$1"; shift
+  local item
+  for item in "$@"; do
+    [[ "$item" == "$needle" ]] && return 0
+  done
+  return 1
+}
+
+validate_default_value() {
+  local type="$1" raw_value="$2"
+  local int_re='^-?[0-9]+$'
+  local float_re='^-?[0-9]+(\.[0-9]+)?$'
+
+  case "$type" in
+    bool) [[ "$raw_value" == "true" || "$raw_value" == "false" ]] || { printf "bool value must be 'true' or 'false'"; return 1; } ;;
+    int) [[ "$raw_value" =~ $int_re ]] || { printf "invalid int value '%s'" "$raw_value"; return 1; } ;;
+    float) [[ "$raw_value" =~ $float_re ]] || { printf "invalid float value '%s'" "$raw_value"; return 1; } ;;
+    string) [[ -n "$raw_value" ]] || { printf "string value required"; return 1; } ;;
+    array) [[ -z "$raw_value" ]] || { printf "array takes no value (clears the array)"; return 1; } ;;
+    *) printf "unknown defaults type '%s'" "$type"; return 1 ;;
+  esac
+}
+
+process_defaults_conf() {
+  local mode="$1" conf_file="${2:-$DEFAULTS_CONF}"
+  [[ -f "$conf_file" ]] || { error "Missing defaults config: $conf_file"; return 1; }
+
+  local line_no=0 errors=0 line
+  local dock_apps=() restart_processes=()
+  local section_re='^\[(.*)\]$'
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line_no=$((line_no + 1))
+    line="$(trim_whitespace "${line%$'\r'}")"
+    [[ -z "$line" || "${line:0:1}" == "#" ]] && continue
+
+    if [[ "$line" =~ $section_re ]]; then
+      local section
+      section="$(trim_whitespace "${BASH_REMATCH[1]}")"
+      if [[ -z "$section" ]]; then
+        error "$conf_file:$line_no: empty section header"
+        errors=$((errors + 1))
+      elif [[ "$mode" == "apply" ]]; then
+        step "$section"
+      fi
+      continue
+    fi
+
+    local directive="$line" rest=""
+    if [[ "$line" == *[[:space:]]* ]]; then
+      directive="${line%%[[:space:]]*}"
+      rest="$(trim_whitespace "${line#"$directive"}")"
+    fi
+
+    local err=""
+    case "$directive" in
+      default|default-host)
+        local domain="" key="" type="" raw_value="" value=""
+        IFS=$' \t' read -r domain key type raw_value <<< "$rest"
+        if [[ -z "$domain" || -z "$key" || -z "$type" ]]; then
+          err="$directive requires <domain> <key> <type> [value]"
+        elif ! err="$(validate_default_value "$type" "$raw_value")"; then
+          :
+        elif [[ "$mode" == "apply" ]]; then
+          local cmd=(defaults)
+          [[ "$directive" == "default-host" ]] && cmd+=(-currentHost)
+          cmd+=(write "$domain" "$key" "-${type}")
+          if [[ "$type" != "array" ]]; then
+            value="$raw_value"
+            [[ "$type" == "string" ]] && value="$(unquote_value "$raw_value")"
+            cmd+=("$value")
+          fi
+          "${cmd[@]}"
+        fi
+        ;;
+      dock-app|unhide)
+        local target
+        target="$(expand_home_path "$(unquote_value "$rest")")"
+        if [[ -z "$target" ]]; then
+          err="$directive requires a path"
+        elif [[ "$mode" == "apply" ]]; then
+          if [[ "$directive" == "dock-app" ]]; then
+            dock_apps+=("$target")
+          else
+            chflags nohidden "$target"
+          fi
+        fi
+        ;;
+      pmset)
+        local pm_key="" pm_value="" pm_extra=""
+        IFS=$' \t' read -r pm_key pm_value pm_extra <<< "$rest"
+        if [[ -z "$pm_key" || -z "$pm_value" || -n "$pm_extra" ]]; then
+          err="pmset requires <setting> <value>"
+        elif [[ "$mode" == "apply" ]]; then
+          sudo pmset -a "$pm_key" "$pm_value" || warn "Failed to set pmset $pm_key=$pm_value"
+        fi
+        ;;
+      restart)
+        local proc
+        proc="$(unquote_value "$rest")"
+        if [[ -z "$proc" ]]; then
+          err="restart requires a process name"
+        elif [[ "$mode" == "apply" ]]; then
+          if [[ ${#restart_processes[@]} -eq 0 ]] || ! array_contains "$proc" "${restart_processes[@]}"; then
+            restart_processes+=("$proc")
+          fi
+        fi
+        ;;
+      *)
+        err="unknown directive '$directive'"
+        ;;
+    esac
+
+    if [[ -n "$err" ]]; then
+      error "$conf_file:$line_no: $err"
+      errors=$((errors + 1))
+    fi
+  done < "$conf_file"
+
+  [[ $errors -gt 0 ]] && return 1
+  [[ "$mode" == "validate" ]] && return 0
+
+  if [[ ${#dock_apps[@]} -gt 0 ]]; then
+    step "Dock: pinning apps"
+    local items=() app
+    for app in "${dock_apps[@]}"; do
+      if [[ -d "$app" ]]; then
+        items+=("$(dock_item "$app")")
+      else
+        warn "Skipping dock item (not installed): $app"
+      fi
+    done
+    if [[ ${#items[@]} -gt 0 ]]; then
+      defaults write com.apple.dock persistent-apps -array "${items[@]}"
+    else
+      defaults write com.apple.dock persistent-apps -array
+    fi
+  fi
+
+  if [[ ${#restart_processes[@]} -gt 0 ]]; then
+    local proc
+    for proc in "${restart_processes[@]}"; do
+      killall "$proc" 2>/dev/null || true
+    done
+  fi
+}
+
+validate_defaults_conf() {
+  process_defaults_conf validate "${1:-$DEFAULTS_CONF}"
+}
+
 apply_macos_defaults() {
   [[ "$(uname -s)" == "Darwin" ]] || { warn "Not on macOS; skipping system defaults"; return 0; }
 
   header "macOS Defaults"
+  detail "$DEFAULTS_CONF"
 
-  step "Dock: clearing pinned apps, folders, and recents"
-  defaults write com.apple.dock persistent-apps -array
-  defaults write com.apple.dock persistent-others -array
-  defaults write com.apple.dock show-recents -bool false
+  validate_defaults_conf "$DEFAULTS_CONF" || return 1
+  process_defaults_conf apply "$DEFAULTS_CONF"
 
-  step "Dock: pinning apps"
-  local apps=(
-    "/Applications/Helium.app"
-    "/Applications/Ghostty.app"
-    "/Applications/Cursor.app"
-    "/System/Applications/System Settings.app"
-  )
-  local items=() app
-  for app in "${apps[@]}"; do
-    if [[ -d "$app" ]]; then
-      items+=("$(dock_item "$app")")
-    else
-      warn "Skipping dock item (not installed): $app"
-    fi
-  done
-  if [[ ${#items[@]} -gt 0 ]]; then
-    defaults write com.apple.dock persistent-apps -array "${items[@]}"
-  fi
-
-  step "Dock: auto-hide, faster animation, no space reordering"
-  defaults write com.apple.dock autohide -bool true
-  defaults write com.apple.dock autohide-delay -float 0
-  defaults write com.apple.dock autohide-time-modifier -float 0.5
-  defaults write com.apple.dock mru-spaces -bool false
-
-  step "Keyboard: faster key repeat, no press-and-hold"
-  defaults write NSGlobalDomain KeyRepeat -int 2
-  defaults write NSGlobalDomain InitialKeyRepeat -int 15
-  defaults write NSGlobalDomain ApplePressAndHoldEnabled -bool false
-
-  step "Trackpad: tracking speed two notches below max"
-  defaults write NSGlobalDomain com.apple.trackpad.scaling -float 2.0
-
-  step "Text: disabling smart quotes, dashes, and period"
-  defaults write NSGlobalDomain NSAutomaticQuoteSubstitutionEnabled -bool false
-  defaults write NSGlobalDomain NSAutomaticDashSubstitutionEnabled -bool false
-  defaults write NSGlobalDomain NSAutomaticPeriodSubstitutionEnabled -bool false
-
-  step "Keyboard: full keyboard access for all controls"
-  defaults write NSGlobalDomain AppleKeyboardUIMode -int 3
-
-  step "Trackpad: tap to click for this user and login screen"
-  defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true
-  defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
-  defaults -currentHost write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
-  defaults write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
-
-  step "Appearance: dark mode"
-  defaults write NSGlobalDomain AppleInterfaceStyle -string "Dark"
-
-  step "Appearance: disabling font smoothing"
-  defaults -currentHost write NSGlobalDomain AppleFontSmoothing -int 0
-
-  step "Finder: hidden files, extensions, column view, path bar"
-  defaults write com.apple.finder AppleShowAllFiles -bool true
-  defaults write com.apple.finder FXPreferredViewStyle -string "clmv"
-  defaults write NSGlobalDomain AppleShowAllExtensions -bool true
-  defaults write com.apple.finder ShowPathbar -bool true
-  defaults write com.apple.finder QuitMenuItem -bool true
-  chflags nohidden "$HOME/Library"
-
-  step "Save panels: expand by default"
-  defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true
-  defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode2 -bool true
-
-  step "Lock screen: immediate password, 30 min screensaver and display sleep"
-  defaults write com.apple.screensaver askForPassword -int 1
-  defaults write com.apple.screensaver askForPasswordDelay -int 0
-  defaults -currentHost write com.apple.screensaver idleTime -int 1800
-  sudo pmset -a displaysleep 30 || warn "Failed to set display sleep timeout"
-
-  killall Dock 2>/dev/null || true
-  killall Finder 2>/dev/null || true
   success "macOS defaults applied"
   info "Log out and back in for all changes to take effect"
 }
@@ -604,7 +720,6 @@ cmd_init() {
   ensure_mise
   setup_developer_dir
   setup_theme_colors_filter
-  ensure_opencode
   setup_fish_shell
   apply_macos_defaults
 
@@ -622,11 +737,18 @@ cmd_doctor() {
 
   local issues=0 tool
 
-  [[ -d "$HOME_DIR" ]] && success "Found $HOME_DIR" || { error "Missing $HOME_DIR"; ((issues+=1)); }
-  [[ -f "$BREWFILE" ]] && success "Found $BREWFILE" || { error "Missing $BREWFILE"; ((issues+=1)); }
+  [[ -d "$HOME_DIR" ]] && success "Found $HOME_DIR" || { error "Missing $HOME_DIR"; issues=$((issues + 1)); }
+  [[ -f "$BREWFILE" ]] && success "Found $BREWFILE" || { error "Missing $BREWFILE"; issues=$((issues + 1)); }
+  if [[ -f "$DEFAULTS_CONF" ]]; then
+    success "Found $DEFAULTS_CONF"
+    validate_defaults_conf "$DEFAULTS_CONF" && success "defaults.conf syntax valid" || issues=$((issues + 1))
+  else
+    error "Missing $DEFAULTS_CONF"
+    issues=$((issues + 1))
+  fi
 
-  command_exists brew && success "Homebrew installed" || { error "Homebrew missing"; ((issues+=1)); }
-  command_exists stow && success "GNU Stow installed" || { error "GNU Stow missing"; ((issues+=1)); }
+  command_exists brew && success "Homebrew installed" || { error "Homebrew missing"; issues=$((issues + 1)); }
+  command_exists stow && success "GNU Stow installed" || { error "GNU Stow missing"; issues=$((issues + 1)); }
 
   if command_exists fish; then
     success "Fish installed"
@@ -637,20 +759,17 @@ cmd_doctor() {
 
   if [[ -f "$BREWFILE" ]] && command_exists brew; then
     step "Checking Brewfile compliance"
-    check_brewfile_compliance || ((issues+=1))
+    check_brewfile_compliance || issues=$((issues + 1))
+    step "Checking Brewfile package status"
+    report_package_status || true
   fi
 
   if [[ -d "$HOME_DIR" ]]; then
     step "Checking managed targets"
-    while IFS= read -r source_path; do
-      local rel="${source_path#"$HOME_DIR"/}"
-      check_managed_path "$rel" || ((issues+=1))
+    local rel
+    while IFS= read -r rel; do
+      check_managed_path "$rel" || issues=$((issues + 1))
     done < <(managed_paths)
-  fi
-
-  if [[ -f "$BREWFILE" ]] && command_exists brew; then
-    step "Checking Brewfile package status"
-    report_package_status
   fi
 
   step "Checking link health"
@@ -658,7 +777,7 @@ cmd_doctor() {
 
   local broken_links=0 link
   while IFS= read -r -d '' link; do
-    [[ ! -e "$link" ]] && ((broken_links++))
+    [[ ! -e "$link" ]] && broken_links=$((broken_links + 1))
   done < <(find "$HOME" -maxdepth 3 -type l -print0 2>/dev/null)
 
   [[ $broken_links -eq 0 ]] && success "No broken symlinks found under home" || warn "Found $broken_links broken symlink(s) under home"
@@ -864,8 +983,11 @@ cmd_package_remove() {
   success "Removed $package_name from Brewfile"
 
   if confirm "Uninstall $package_name from this machine?"; then
-    brew list --cask 2>/dev/null | grep -qx "$package_name" && brew uninstall --cask "$package_name" || warn "Failed to uninstall cask $package_name" || \
+    if is_installed_cask "$package_name"; then
+      brew uninstall --cask "$package_name" || warn "Failed to uninstall cask $package_name"
+    else
       brew uninstall "$package_name" || warn "Failed to uninstall formula $package_name"
+    fi
   fi
 }
 
@@ -886,7 +1008,11 @@ cmd_package_update() {
   fi
 
   step "Upgrading $package_name"
-  brew list --cask 2>/dev/null | grep -qx "$package_name" && brew upgrade --cask "$package_name" || brew upgrade "$package_name"
+  if is_installed_cask "$package_name"; then
+    brew upgrade --cask "$package_name"
+  else
+    brew upgrade "$package_name"
+  fi
   success "$package_name updated"
 }
 
@@ -914,10 +1040,12 @@ cmd_package() {
 }
 
 cmd_edit() {
-  local editor="${VISUAL:-}"
-  [ -n "$editor" ] || { error "No visual editor set. Add 'set -gx VISUAL cursor' to ~/.config/fish/config.fish."; return 1; }
-  command -v "${editor%% *}" >/dev/null 2>&1 || { error "Visual editor not found: $editor"; return 1; }
-  exec $editor "$DOTFILES_DIR"
+  local editor="${VISUAL:-${EDITOR:-}}"
+  [[ -n "$editor" ]] || { error "No editor set. Set VISUAL or EDITOR in ~/.config/fish/config.fish."; return 1; }
+  local editor_cmd=()
+  IFS=' ' read -r -a editor_cmd <<< "$editor"
+  command_exists "${editor_cmd[0]}" || { error "Editor not found: ${editor_cmd[0]}"; return 1; }
+  exec "${editor_cmd[@]}" "$DOTFILES_DIR"
 }
 
 cmd_completions() {
@@ -935,13 +1063,14 @@ complete -c dot -f
 
 complete -c dot -n "__fish_use_subcommand" -a "init" -d "Bootstrap this machine from ~/.dotfiles"
 complete -c dot -n "__fish_use_subcommand" -a "stow" -d "Apply managed dotfiles with GNU Stow"
+complete -c dot -n "__fish_use_subcommand" -a "defaults" -d "Apply macOS defaults from defaults.conf"
 complete -c dot -n "__fish_use_subcommand" -a "doctor" -d "Check core dotfiles health"
 complete -c dot -n "__fish_use_subcommand" -a "update" -d "Pull repo changes, update packages, re-stow"
 complete -c dot -n "__fish_use_subcommand" -a "gen-ssh-key" -d "Generate an SSH key for Git hosting"
 complete -c dot -n "__fish_use_subcommand" -a "package" -d "Manage Brewfile packages"
 complete -c dot -n "__fish_use_subcommand" -a "check-packages" -d "Check Brewfile packages against this machine"
 complete -c dot -n "__fish_use_subcommand" -a "completions" -d "Generate Fish completions for dot"
-complete -c dot -n "__fish_use_subcommand" -a "edit" -d "Open ~/.dotfiles in \$VISUAL"
+complete -c dot -n "__fish_use_subcommand" -a "edit" -d "Open ~/.dotfiles in \$VISUAL or \$EDITOR"
 complete -c dot -n "__fish_use_subcommand" -a "link" -d "Symlink ~/.dotfiles/dot into ~/.local/bin"
 complete -c dot -n "__fish_use_subcommand" -a "unlink" -d "Remove ~/.local/bin/dot if it is a symlink"
 complete -c dot -n "__fish_use_subcommand" -a "help" -d "Show help text"
@@ -962,11 +1091,10 @@ EOF
 }
 
 cmd_link() {
-  local target_dir="/usr/local/bin" link_path
+  local target_dir="$HOME/.local/bin"
+  local link_path="$target_dir/dot"
 
-  [[ -d "$target_dir" && -w "$target_dir" ]] || { target_dir="$HOME/.local/bin"; mkdir -p "$target_dir"; info "Using $target_dir"; }
-
-  link_path="$target_dir/dot"
+  mkdir -p "$target_dir"
 
   [[ -e "$link_path" && ! -L "$link_path" ]] && { error "$link_path exists and is not a symlink"; return 1; }
   symlink_points_to "$link_path" "$DOTFILES_DIR/dot" && { success "Link already exists: $link_path"; return 0; }
@@ -1008,13 +1136,14 @@ USAGE
 COMMANDS
   init            Bootstrap this machine from ~/.dotfiles
   stow            Apply managed dotfiles with GNU Stow
+  defaults        Apply macOS defaults from defaults.conf
   doctor          Check core dotfiles health
   update          Pull repo changes, update packages, re-stow
   gen-ssh-key     Generate an SSH key for Git hosting
   package         Manage Brewfile packages
   check-packages  Check Brewfile packages against this machine
   completions     Generate Fish completions for dot
-  edit            Open ~/.dotfiles in $VISUAL
+  edit            Open ~/.dotfiles in $VISUAL or $EDITOR
   link            Symlink ~/.dotfiles/dot into ~/.local/bin
   unlink          Remove ~/.local/bin/dot if it is a symlink
   help            Show this help text
@@ -1054,6 +1183,7 @@ main() {
   case "$cmd" in
     init) cmd_init "$@" ;;
     stow) require_runtime_tools stow; run_stow "${1:-}" ;;
+    defaults) apply_macos_defaults ;;
     doctor) cmd_doctor ;;
     update) cmd_update ;;
     gen-ssh-key) cmd_gen_ssh_key "$@" ;;
