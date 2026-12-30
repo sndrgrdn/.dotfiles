@@ -1,0 +1,120 @@
+import { Duration, Effect } from "effect";
+import * as Schema from "effect/Schema";
+import { collectBoundedBody, type HttpFetchContract } from "./http.ts";
+import { createWebSearchError, type SearchEngine, type WebSearchError } from "./search.ts";
+
+export const MCP_MAX_RESPONSE_BYTES = 256 * 1024;
+
+export const MCP_TIMEOUT_SECONDS = 25;
+
+export interface McpCallInput {
+  http: HttpFetchContract;
+  url: string;
+  tool: string;
+  body: McpRequestBody;
+  headers?: Record<string, string>;
+  signal?: AbortSignal | undefined;
+  engine: SearchEngine;
+}
+
+export interface McpRequestBody {
+  jsonrpc: string;
+  id: number;
+  method: string;
+  params: {
+    name: string;
+    arguments: Record<string, string | number | string[]>;
+  };
+}
+
+export type McpResult = Schema.Json;
+
+const decodeMcpEnvelope = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ result: Schema.optionalKey(Schema.Json) })),
+);
+
+export const parseMcpResponse = Effect.fn("MCP.parseResponse")(function* (
+  body: string,
+): Effect.fn.Return<McpResult | undefined, WebSearchError> {
+  const parse = (payload: string): McpResult | undefined => {
+    const trimmed = payload.trim();
+
+    if (!trimmed.startsWith("{")) return undefined;
+
+    return decodeMcpEnvelope(trimmed).result;
+  };
+
+  return yield* Effect.try({
+    try: () => {
+      const trimmed = body.trim();
+      const direct = trimmed ? parse(trimmed) : undefined;
+
+      if (direct !== undefined) return direct;
+
+      for (const line of body.split("\n")) {
+        if (!line.startsWith("data: ")) continue;
+        const data = parse(line.substring(6));
+
+        if (data !== undefined) return data;
+      }
+
+      return undefined;
+    },
+    catch: (error) => createWebSearchError("decode", { cause: error }),
+  });
+});
+
+const isMcpToolError = Schema.is(Schema.Struct({ isError: Schema.Literal(true) }));
+
+export const mcpCall = Effect.fn("MCP.call")(function* (
+  input: McpCallInput,
+): Effect.fn.Return<McpResult | undefined, WebSearchError> {
+  const { http, url, tool, body, headers, signal, engine } = input;
+
+  return yield* Effect.gen(function* () {
+    const response = yield* Effect.tryPromise({
+      try: () =>
+        http.fetch(url, {
+          method: "POST",
+          headers: {
+            Accept: "application/json, text/event-stream",
+            "Content-Type": "application/json",
+            ...headers,
+          },
+          body: JSON.stringify(body),
+          signal: signal
+            ? AbortSignal.any([signal, AbortSignal.timeout(MCP_TIMEOUT_SECONDS * 1000)])
+            : AbortSignal.timeout(MCP_TIMEOUT_SECONDS * 1000),
+        }),
+      catch: (error) => createWebSearchError("network", { engine, tool, cause: error }),
+    });
+
+    if (!response.ok) return yield* Effect.fail(createWebSearchError("network", { engine, tool }));
+
+    const bytes = yield* collectBoundedBody(
+      response,
+      MCP_MAX_RESPONSE_BYTES,
+      () => createWebSearchError("tooLarge", { engine, tool }),
+      (error) => createWebSearchError("network", { engine, tool, cause: error }),
+    );
+
+    const result = yield* parseMcpResponse(new TextDecoder().decode(bytes)).pipe(
+      Effect.mapError((error) =>
+        error.kind === "decode"
+          ? createWebSearchError("decode", { engine, tool, cause: error.cause })
+          : error,
+      ),
+    );
+
+    if (isMcpToolError(result)) {
+      return yield* Effect.fail(createWebSearchError("engine", { engine, tool }));
+    }
+
+    return result;
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: Duration.seconds(MCP_TIMEOUT_SECONDS),
+      orElse: () => Effect.fail(createWebSearchError("timeout", { engine, tool })),
+    }),
+  );
+});

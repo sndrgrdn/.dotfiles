@@ -1,0 +1,32 @@
+{
+  "name": "pi",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "oxfmt --check \"agent/**/*.ts\" && oxlint --deny-warnings . && tsc --noEmit",
+    "fix": "oxfmt --write \"agent/**/*.ts\" && oxlint --fix .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --exclude 'agent/git/**' --exclude 'agent/npm/**' --exclude 'agent/sessions/**'"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-agent-core": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-tui": "1.10.0",
+    "@oxlint/plugins": "1.97.0",
+    "@types/node": "^26.6.12",
+    "@types/turndown": "^5.0.6",
+    "jiti": "2.7.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "typebox": "^1.4.9",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  },
+  "dependencies": {
+    "effect": "4.2.1",
+    "htmlparser2": "^12.0.0",
+    "turndown": "^7.2.5"
+  }
+}
