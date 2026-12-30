@@ -13,6 +13,6 @@ uv = "latest"
 python = "3.14"
 rust = { version = "latest", mr_boxington = true }
 usage = "latest"
-opencode = "2"
+opencode = "latest"
 mr-boxington = "latest"
 just = "latest"
