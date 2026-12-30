@@ -1,23 +1,37 @@
+[user]
+  name = Sander Tuin
+  email = git@sander.garden
+
+[init]
+  defaultBranch = main
+
 [core]
   excludesfile = ~/.config/git/gitignore_global
+  pager = delta
+
+[interactive]
+  diffFilter = delta --color-only
+
+[delta]
+  dark = true
+  navigate = true
+
+[pull]
+  rebase = true
+
+[merge]
+  conflictStyle = zdiff3
+
 [alias]
   aa = add --all
+  amend = !git add --all && git commit --amend --no-edit && git push --force
   br = branch
+  cm = commit -m
   co = checkout
   st = status -s
-  cm = commit -m
-  amend = !git add --all && git commit --amend --no-edit && git push --force
-[pull]
-	rebase = true
-[init]
-	defaultBranch = main
-[user]
-	email = git@sander.garden
-	name = Sander Tuin
+
 [filter "lfs"]
-	clean = git-lfs clean -- %f
-	smudge = git-lfs smudge -- %f
-	process = git-lfs filter-process
-	required = true
-[merge]
-	conflictStyle = zdiff3
+  clean = git-lfs clean -- %f
+  smudge = git-lfs smudge -- %f
+  process = git-lfs filter-process
+  required = true
