@@ -1,118 +1,79 @@
 # Dotfiles
 
-Personal macOS development environment managed with GNU Stow + Homebrew.
+Personal macOS workstation configuration managed with `mise` and stock Zsh.
 
-## Quick Start
+## Quick start
 
-```bash
-# Clone and setup
-git clone https://github.com/sndrgrdn/.dotfiles.git ~/.dotfiles
-cd ~/.dotfiles
-sudo -v
-sudo softwareupdate -i -a
-xcode-select --install
-./dot init
-```
+1. Install Xcode Command Line Tools and `mise`.
+	```sh
+	xcode-select --install
+	curl https://mise.run | sh
+	```
+2. Bootstrap the machine from this repository.
+	```sh
+	sudo -v
+	mise bootstrap --raw --from https://github.com/sndrgrdn/.dotfiles.git --from-dir ~/.dotfiles
+	```
+3. Disable Spotlight indexing, set the display sleep timeout, and open a new terminal.
+	```sh
+	sudo mdutil -a -i off
+	sudo pmset -a displaysleep 30
+	```
 
-After installation, the `dot` command is available globally for ongoing management.
+## Repository layout
 
-## Structure
+Regenerate with `find ~/.dotfiles -maxdepth 3 -not -path '*/.git/*' | sort`.
 
-```
+```text
 .dotfiles/
-├── dot                 # CLI: init/update/doctor/stow/package
-├── Brewfile            # Homebrew bundle manifest
-├── home/.config/       # Stowed to ~/.config/
-│   ├── fish/           # Shell configuration
-│   ├── git/            # Git config + global ignore
-│   ├── mise/           # Runtime version manager
-│   ├── gh/             # GitHub CLI config
-│   ├── ghostty/        # Terminal emulator
-│   └── starship.toml   # Shell prompt
-└── README.md
+├── AGENTS.md
+├── README.md
+├── mise.toml                  # Bootstrap packages, macOS defaults, dotfile group, tasks
+└── home/                      # Symlinked into ~ with symlink-each
+    ├── .hushlogin
+    ├── .zshrc
+    ├── .agents/               # Shared agent instructions
+    ├── .config/
+    │   ├── gh/                # GitHub CLI config
+    │   ├── git/               # Git config with delta pager and global ignore
+    │   ├── mise/config.toml   # Global runtimes, CLI tools, skills sync, mise-history
+    │   ├── opencode/          # OpenCode config, agents, AGENTS.md
+    │   ├── starship.toml      # Prompt
+    │   └── switchblade/       # Switchblade launcher settings
+    ├── .gemini/               # Linked to .agents/AGENTS.md
+    ├── .pi/                   # Pi extensions, models, prompts, skills, themes, AGENTS.md
+    ├── .ssh/config            # OrbStack SSH include and 1Password SSH agent
+    └── Developer/.mise.toml   # Adds ./bin to PATH inside ~/Developer
 ```
 
-## Commands
+## CLI commands
 
-### Setup & Maintenance
+`home/.zshrc` defines a `dot` function that forwards to `mise -C ~/.dotfiles run`. Run `dot` with no arguments to list every command.
 
-```bash
-dot init              # First-time setup (brew, stow, shell)
-dot update            # Pull repo, upgrade packages, restow
-dot doctor            # Health check (symlinks, packages, tools)
+| Command | Action |
+|---|---|
+| `dot` | List all dotfiles tasks |
+| `dot apply` | Apply dotfiles, packages, macOS defaults, services, and tools |
+| `dot status` | Show drift across packages, dotfiles, defaults, services, and tools |
+| `dot plan` | Preview what `dot apply` would change |
+| `dot update` | Pull repo changes, upgrade `mise` tools and Brew formulae, and re-apply symlinks |
+| `dot defaults` | Apply macOS defaults and restart Dock, Finder, WindowManager, and ControlCenter |
+| `dot prune` | Preview unused `mise` tools, Brew formulae, and casks (pass `--apply` to remove them) |
+| `dot gc` | Trim `mr-boxington` (`--mbx-max 10GiB`), `mise`, and `blood` caches |
+| `dot edit` | Open `~/.dotfiles` in `$VISUAL` or `$EDITOR` |
+| `dot ssh-key <email>` | Generate an ed25519 SSH key and copy the public key to the clipboard |
+
+## Package ownership
+
+- **`home/.config/mise/config.toml` (`[tools]`)**: Runtimes (`ruby`, `node`, `bun`, `pnpm`, `rust`, `mr-boxington`, `blood`, `just`, `usage`, `opencode`, `pi`) and standalone CLI tools (`1password-cli`, `bat`, `bloodshot`, `delta`, `eza`, `fd`, `fnox`, `fzf`, `gh`, `git-lfs`, `jq`, `oxipng`, `resvg`, `ripgrep`, `starship`, `yt-dlp`, `zoxide`).
+- **`mise.toml` (`[bootstrap.packages]`)**: Native libraries and formulae (`btop`, `ffmpeg`, `ghostscript`, `gifsicle`, `git`, `gnupg`, `imagemagick`, `libpq`, `libyaml`, `poppler`, `vips`, `zsh-autosuggestions`, `zsh-syntax-highlighting`), fonts, and self-updating macOS casks installed once on bootstrap (`1password`, `cleanshot`, `cuadriver`, `github`, `grok-build-app`, `helium-browser`, `hex`, `orbstack`, `rex-app`, `spaceman`, `switchblade`, `tailscale-app`).
+
+## Tracking live configs
+
+`home/.config/mise/config.toml` enables the built-in `mise-history` watcher service. To snapshot a live app configuration in place without moving it into `home/`, run:
+
+```sh
+mise dot track ~/.config/spaceman
 ```
 
-### Package Management
-
-```bash
-dot package add <name>        # Add to Brewfile and install
-dot package remove <name>     # Remove from Brewfile
-dot package list              # List all packages
-dot package cleanup           # Clean Homebrew cache
-```
-
-### Utilities
-
-```bash
-dot stow              # Apply managed dotfiles to ~/
-dot stow --dry-run    # Preview changes without applying
-dot edit              # Open repo in $VISUAL
-dot gen-ssh-key       # Generate ed25519 key by email domain
-```
-
-## What's Managed
-
-| Component | Location | Notes |
-|-----------|----------|-------|
-| Fish shell | `home/.config/fish/` | Minimal config, no greeting |
-| Git | `home/.config/git/` | Delta pager, zdiff3 merge, rebase on pull |
-| Mise | `home/.config/mise/` | Ruby, Node LTS, bun |
-| Ghostty | `home/.config/ghostty/` | JetBrains Mono, Catppuccin Macchiato |
-| Starship | `home/.config/starship.toml` | Minimal prompt |
-
-## Conventions
-
-- **Stow layout:** `home/` mirrors `~`, stow creates symlinks
-- **Brewfile:** Formulas first, then casks, alphabetized
-- **Theme:** Catppuccin Macchiato across tools
-
-## Customization
-
-### Add a Package
-
-```bash
-dot package add ripgrep
-dot package add cursor --cask
-```
-
-### Modify Configurations
-
-1. Edit files in `home/` (not `~/`)
-2. Run `dot stow` to apply
-3. Run `dot doctor` to verify
-
-## Troubleshooting
-
-**Command not found: `dot`**
-```bash
-export PATH="$HOME/.dotfiles:$PATH"
-# Or run: ./dot link
-```
-
-**Broken symlinks:**
-```bash
-dot doctor
-dot stow
-```
-
-**Package installation failures:**
-```bash
-dot check-packages
-```
-
-## Notes
-
-- The repo is the source of truth; `dot` applies it to your home directory
-- `fish_variables` is gitignored (auto-generated)
-- First migration backs up old live files to `~/.dotfiles-backups/<timestamp>/`
-- Backups created automatically when stowing would overwrite existing files
+Browse or restore checkpoints with `mise dot history` and `mise dot rollback`.

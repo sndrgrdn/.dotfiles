@@ -1,75 +1,35 @@
-# DOTFILES
+# Dotfiles
 
-macOS dev env via GNU Stow + Homebrew. Fish + Git + Mise + Ghostty.
+macOS workstation managed solely by `mise` with stock Zsh.
 
-## STRUCTURE
+## Ownership split
 
-```
-.dotfiles/
-├── dot                 # CLI: init/update/doctor/stow/package (850 lines bash)
-├── Brewfile            # Homebrew bundle manifest
-├── home/.config/       # Stowed to ~/.config/
-│   ├── fish/           # Shell config
-│   ├── git/            # Git config + global ignore
-│   ├── mise/           # Runtime version manager
-│   ├── gh/             # GitHub CLI config
-│   ├── ghostty/        # Terminal emulator
-│   └── starship.toml   # Shell prompt
-└── README.md
-```
+- `mise.toml`: machine bootstrap config (`[bootstrap.packages]`, `[bootstrap.settings.macos]`, `[bootstrap.hooks]`, `[dotfile_groups.home]`, and `[tasks.*]`).
+- `home/.config/mise/config.toml`: global runtime and CLI `[tools]`, `skills.auto_sync`, and the `mise-history` watcher service.
+- `home/`: files symlinked into `~` by `mise dot apply` (`symlink-each` mode).
 
-## WHERE TO LOOK
+## Where to edit
 
-| Task | Location |
-|------|----------|
-| Add package | `dot package add <name>` or edit `Brewfile` |
-| Shell config | `home/.config/fish/config.fish` |
-| Git alias | `home/.config/git/config` [alias] section |
-| Git ignore patterns | `home/.config/git/gitignore_global` |
-| Runtime versions | `home/.config/mise/config.toml` [tools] |
-| Terminal theme | `home/.config/ghostty/config` |
+| Change | File |
+|---|---|
+| Runtimes and standalone CLI tools | `home/.config/mise/config.toml` |
+| Native C libraries, Brew formulae, and GUI casks | `mise.toml` (`[bootstrap.packages]`) |
+| macOS defaults and Dock pins | `mise.toml` (`[bootstrap.settings.macos]`, `post-defaults`) |
+| Shell config, aliases, and `dot` wrapper | `home/.zshrc` |
+| Git config and global ignores | `home/.config/git/config`, `home/.config/git/gitignore_global` |
+| Prompt | `home/.config/starship.toml` |
+| Repo tasks | `mise.toml` (`[tasks.*]`) |
 
-## CONVENTIONS
+## Rules
 
-- Stow layout: `home/` mirrors `~`, stow creates symlinks
-- Fish: minimal config, no greeting
-- Brewfile: formulas first, then casks, alphabetized
-- Mise: latest Ruby/Node, bun for package management
-- Theme: Catppuccin Macchiato across tools
+- Prefer `mise` `[tools]` for runtimes and standalone binaries; put only native libraries, macOS casks, and tools without a macOS `mise` binary in `[bootstrap.packages]`.
+- Keep `[bootstrap.brew]` `adopt = true` so `mise` does not overwrite self-updating `/Applications` bundles.
+- Do not add `python` or `uv` to `[tools]`; rely on macOS system Python only when a transitive tool requires it.
+- Keep `mise.toml` hooks free of raw `{#` sequences because `mise` parses hook strings with Tera templates.
+- Edit files inside `home/`, not their symlinked targets in `~`.
+- Move retired files with `trash`, never `rm -rf` on user data.
+- Keep lists in `mise.toml` and `home/.config/mise/config.toml` alphabetized and formatted with `mise fmt --all`.
 
-## ANTI-PATTERNS
+## Verification
 
-- Edit `~/.config/*` directly (changes lost on restow)
-- Modify `fish_variables` (gitignored for a reason)
-- `rm -rf` user data (use `trash` instead)
-- Skip `dot doctor` after changes
-
-## COMMANDS
-
-```bash
-dot init              # First-time setup (brew, stow, shell)
-dot stow              # Apply managed dotfiles to ~/
-dot stow --dry-run    # Preview changes without applying
-dot doctor            # Health check (symlinks, packages, tools)
-dot update            # Pull repo, upgrade packages, restow
-dot package add X     # Add to Brewfile and install (auto-detects type, or use --brew/-b, --cask/-c)
-dot package remove X  # Remove from Brewfile
-dot edit              # Open repo in $EDITOR
-dot gen-ssh-key       # Generate ed25519 key by email domain
-```
-
-## KEY CONFIGS
-
-| Tool | Entry | Notes |
-|------|-------|-------|
-| Fish | `config.fish` | Minimal, `fish_greeting` disabled |
-| Git | `config` | Delta pager, SSH signing, global ignore |
-| Mise | `config.toml` | Ruby/Node LTS/bun via latest tags |
-| Ghostty | `config` | JetBrains Mono, Catppuccin Macchiato |
-| Starship | `starship.toml` | Minimal prompt |
-
-## NOTES
-
-- `fish_variables` is gitignored (auto-generated)
-- `dot update` runs `mise install` after stowing
-- Backups go to `~/.dotfiles-backups/<timestamp>/`
+Run `dot status` (or `mise -C ~/.dotfiles bootstrap status && mise dot status`) after changes and confirm no unexpected drift.
