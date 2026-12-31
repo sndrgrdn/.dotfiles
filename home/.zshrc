@@ -17,7 +17,7 @@ path=(
 HISTFILE="$HOME/.zsh_history"
 HISTSIZE=50000
 SAVEHIST=50000
-setopt APPEND_HISTORY SHARE_HISTORY HIST_IGNORE_ALL_DUPS HIST_IGNORE_SPACE HIST_REDUCE_BLANKS
+setopt AUTO_CD APPEND_HISTORY SHARE_HISTORY HIST_IGNORE_ALL_DUPS HIST_IGNORE_SPACE HIST_REDUCE_BLANKS
 
 autoload -Uz compinit
 compinit -C
@@ -67,6 +67,7 @@ alias lt='eza --tree --level=2 --long --icons --git'
 alias lta='lt -a'
 alias cd='zd'
 
+alias ..='cd ..'
 alias ...='cd ../..'
 alias ....='cd ../../..'
 alias nproc='sysctl -n hw.ncpu'
