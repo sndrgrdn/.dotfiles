@@ -1,54 +1,11 @@
 {
   "$schema": "https://pi.dev/schemas/models.schema.json",
   "providers": {
-    "anthropic": {
-      "modelOverrides": {
-        "claude-fable-5": {
-          "contextWindow": 400000
-        },
-        "claude-fable-5-1": {
-          "contextWindow": 400000
-        },
-        "claude-fable-5-2": {
-          "contextWindow": 400000
-        },
-        "claude-haiku-5-5": {
-          "contextWindow": 400000
-        },
-        "claude-opus-4-6": {
-          "contextWindow": 400000
-        },
-        "claude-opus-4-7": {
-          "contextWindow": 400000
-        },
-        "claude-opus-4-8": {
-          "contextWindow": 400000
-        },
-        "claude-opus-5": {
-          "contextWindow": 400000
-        },
-        "claude-opus-5-5": {
-          "contextWindow": 400000
-        },
-        "claude-sonnet-4-6": {
-          "contextWindow": 400000
-        },
-        "claude-sonnet-5": {
-          "contextWindow": 400000
-        },
-        "claude-sonnet-5-5": {
-          "contextWindow": 400000
-        }
-      }
-    },
     "opencode-go": {
       "modelOverrides": {
         "beam-contributor": {
           "contextWindow": 400000,
           "maxTokens": 128000
-        },
-        "claude-haiku-5-5": {
-          "contextWindow": 400000
         },
         "deepseek-v4-pro": {
           "contextWindow": 400000,
